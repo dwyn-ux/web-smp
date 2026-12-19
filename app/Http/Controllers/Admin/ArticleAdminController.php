@@ -14,7 +14,7 @@ class ArticleAdminController extends Controller
 {
     public function index()
     {
-        $articles = Article::orderByRaw('COALESCE(published_at, created_at) DESC')->latest('id')->paginate(10);
+        $articles = Article::orderByPublishDate()->paginate(10);
         return view('admin.articles.index', compact('articles'));
     }
 
@@ -22,7 +22,7 @@ class ArticleAdminController extends Controller
     {
         $aiDefaultProvider = $ai->getSettings()['default_provider'] ?? 'gemini';
         $aiRefArticles = Article::where('published', true)
-            ->orderByRaw('COALESCE(published_at, created_at) DESC')
+            ->orderByPublishDate()
             ->limit(100)
             ->get(['id', 'title']);
 
@@ -58,15 +58,19 @@ class ArticleAdminController extends Controller
             ? Carbon::parse($request->input('published_at'))
             : ($isPublished ? now() : null);
 
-        $article = Article::create([
+        $payload = [
             'title' => $request->title,
             'slug' => $slug,
-            'excerpt' => $request->input('excerpt') ?: null,
             'content' => $request->content,
             'image' => $imagePath,
             'published' => $isPublished,
-            'published_at' => $publishedAt,
-        ]);
+        ];
+        if (Article::hasPublishColumns()) {
+            $payload['excerpt'] = $request->input('excerpt') ?: null;
+            $payload['published_at'] = $publishedAt;
+        }
+
+        $article = Article::create($payload);
 
         $this->syncTags($article, (string) $request->input('tags', ''));
 
@@ -121,7 +125,7 @@ class ArticleAdminController extends Controller
         $aiDefaultProvider = $ai->getSettings()['default_provider'] ?? 'gemini';
         $aiRefArticles = Article::where('published', true)
             ->where('id', '!=', $article->id)
-            ->orderByRaw('COALESCE(published_at, created_at) DESC')
+            ->orderByPublishDate()
             ->limit(100)
             ->get(['id', 'title']);
 
@@ -164,15 +168,19 @@ class ArticleAdminController extends Controller
             ? Carbon::parse($request->input('published_at'))
             : ($isPublished ? ($article->published_at ?? $article->created_at ?? now()) : $article->published_at);
 
-        $article->update([
+        $payload = [
             'title' => $request->title,
             'slug' => $slug,
-            'excerpt' => $request->input('excerpt') ?: null,
             'content' => $request->content,
             'image' => $imagePath,
             'published' => $isPublished,
-            'published_at' => $publishedAt,
-        ]);
+        ];
+        if (Article::hasPublishColumns()) {
+            $payload['excerpt'] = $request->input('excerpt') ?: null;
+            $payload['published_at'] = $publishedAt;
+        }
+
+        $article->update($payload);
 
         $this->syncTags($article, (string) $request->input('tags', ''));
 

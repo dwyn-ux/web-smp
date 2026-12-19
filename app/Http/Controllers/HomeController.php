@@ -48,8 +48,7 @@ class HomeController extends Controller
     {
         try {
             $articles = Article::where('published', true)
-                ->orderByRaw('COALESCE(published_at, created_at) DESC')
-                ->latest('id')
+                ->orderByPublishDate()
                 ->take(3)
                 ->get();
         } catch (\Throwable $e) {
