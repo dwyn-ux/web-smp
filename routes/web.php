@@ -6,6 +6,7 @@ use App\Http\Controllers\GalleryController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\AlumniController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Admin\AiAdminController;
 use App\Http\Controllers\Admin\ArticleAdminController;
 use App\Http\Controllers\Admin\GalleryAdminController;
 use App\Http\Controllers\Admin\DocumentAdminController;
@@ -35,6 +36,8 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     Route::post('articles/upload', [ArticleAdminController::class, 'uploadImage'])->name('articles.upload');
     Route::post('articles/generate', [ArticleAdminController::class, 'generate'])->name('articles.generate');
     Route::resource('articles', ArticleAdminController::class);
+    Route::post('gallery/update-date', [GalleryAdminController::class, 'updateDate'])->name('gallery.updateDate');
+    Route::delete('gallery/album', [GalleryAdminController::class, 'destroyAlbum'])->name('gallery.destroyAlbum');
     Route::resource('gallery', GalleryAdminController::class);
     Route::resource('facilities', FacilityAdminController::class);
     Route::resource('documents', DocumentAdminController::class);
@@ -44,6 +47,9 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     Route::post('alumni/graduation-years', [AlumniAdminController::class, 'storeGraduationYear'])->name('alumni.graduation-years.store');
     Route::delete('alumni/graduation-years/{graduationYear}', [AlumniAdminController::class, 'destroyGraduationYear'])->name('alumni.graduation-years.destroy');
     Route::resource('alumni', AlumniAdminController::class)->only(['index', 'show', 'edit', 'update', 'destroy']);
+
+    Route::get('ai', [AiAdminController::class, 'index'])->name('ai.index');
+    Route::post('ai', [AiAdminController::class, 'update'])->name('ai.update');
 
     Route::get('settings', [SettingController::class, 'index'])->name('settings.index');
     Route::post('settings', [SettingController::class, 'update'])->name('settings.update');

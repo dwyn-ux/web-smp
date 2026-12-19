@@ -4,30 +4,41 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Article;
+use App\Models\Tag;
+use App\Services\AiService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class ArticleAdminController extends Controller
 {
     public function index()
     {
-        $articles = Article::latest()->paginate(10);
+        $articles = Article::orderByRaw('COALESCE(published_at, created_at) DESC')->latest('id')->paginate(10);
         return view('admin.articles.index', compact('articles'));
     }
 
-    public function create()
+    public function create(AiService $ai)
     {
-        return view('admin.articles.create');
+        $aiDefaultProvider = $ai->getSettings()['default_provider'] ?? 'gemini';
+        $aiRefArticles = Article::where('published', true)
+            ->orderByRaw('COALESCE(published_at, created_at) DESC')
+            ->limit(100)
+            ->get(['id', 'title']);
+
+        return view('admin.articles.create', compact('aiDefaultProvider', 'aiRefArticles'));
     }
 
     public function store(Request $request)
     {
         $request->validate([
-            'title' => 'required',
-            'content' => 'required',
-            'image' => 'nullable|image',
-            'tags' => 'nullable'
+            'title' => 'required|string|max:300',
+            'excerpt' => 'nullable|string|max:500',
+            'content' => 'required|string',
+            'image' => 'nullable|image|max:10240',
+            'tags' => 'nullable|string',
+            'status' => 'nullable|in:published,draft',
+            'published_at' => 'nullable|date',
         ]);
 
         $imagePath = null;
@@ -42,15 +53,25 @@ class ArticleAdminController extends Controller
             $slug = $originalSlug . '-' . $counter++;
         }
 
-        Article::create([
+        $isPublished = $request->input('status', 'published') === 'published';
+        $publishedAt = $request->filled('published_at')
+            ? Carbon::parse($request->input('published_at'))
+            : ($isPublished ? now() : null);
+
+        $article = Article::create([
             'title' => $request->title,
             'slug' => $slug,
+            'excerpt' => $request->input('excerpt') ?: null,
             'content' => $request->content,
             'image' => $imagePath,
-            'published' => true
+            'published' => $isPublished,
+            'published_at' => $publishedAt,
         ]);
 
-        return redirect()->route('admin.articles.index')->with('success', 'Artikel berhasil dipublikasikan.');
+        $this->syncTags($article, (string) $request->input('tags', ''));
+
+        $msg = $isPublished ? 'Artikel berhasil dipublikasikan.' : 'Artikel disimpan sebagai draft.';
+        return redirect()->route('admin.articles.index')->with('success', $msg);
     }
 
     public function uploadImage(Request $request)
@@ -59,236 +80,52 @@ class ArticleAdminController extends Controller
             $path = $request->file('file')->store('articles/content', 'uploads');
             return response()->json(['location' => '/uploads/' . $path]);
         }
+
+        return response()->json(['error' => 'File tidak ditemukan.'], 422);
     }
 
-    public function generate(Request $request)
+    public function generate(Request $request, AiService $ai)
     {
-        $request->validate([
-            'prompt' => 'required|string|min:10',
-            'provider' => 'nullable|string|in:openai,deepseek,gemini,openrouter,custom',
-            'endpoint' => 'nullable|string|url',
-            'api_key' => 'nullable|string',
-            'model' => 'nullable|string',
+        $result = $ai->generateArticle([
+            'provider' => $request->input('provider', 'openai'),
+            'topic' => $request->input('topic', $request->input('prompt', '')),
+            'tone' => $request->input('tone', 'informatif dan hangat'),
+            'ref_text' => $request->input('ref_text', ''),
+            'ref_artikel_id' => $request->input('ref_artikel_id', 0),
+            'ref_file' => $request->file('ref_file'),
+            'ref_foto' => $request->file('ref_foto', []),
+            'custom_url' => $request->input('custom_url', $request->input('endpoint', '')),
+            'custom_key' => $request->input('custom_key', $request->input('api_key', '')),
+            'custom_model' => $request->input('custom_model', $request->input('model', '')),
         ]);
 
-        $provider = $request->input('provider', 'openai');
-        $apiError = null;
-
-        $prompt = trim($request->prompt);
-        $systemPrompt = 'Kamu adalah penulis artikel profesional berbahasa Indonesia untuk website sekolah. Gayamu natural, hangat, dan mudah dipahami — seperti tulisan manusia, bukan robot. Kamu tidak pernah menggunakan markdown (tanpa ##, **, -, atau simbol lainnya). Setiap paragraf dipisahkan oleh satu baris kosong (ENTER), bukan pakai poin atau bullet. Judul dan isi dipisahkan dengan jelas. Di akhir artikel, selalu sertakan 3–5 tag keyword yang relevan, dipisahkan koma. Artikel yang kamu tulis SEO-friendly dan enak dibaca. Kamu TIDAK PERNAH membalas dengan kalimat pembuka seperti "Tentu, berikut artikelnya" atau sejenisnya — langsung tulis artikel saja. JANGAN pernah menampilkan proses berpikir, planning, atau catatan internal. Output HANYA artikel final.';
-        $userPrompt = "Tulis artikel dalam bahasa Indonesia tentang topik ini: \"{$prompt}\".\n\nAturan WAJIB:\n- JANGAN gunakan markdown apapun (tidak ada ##, **, *, -, atau simbol format)\n- JANGAN mulai dengan kalimat pembuka seperti \"Tentu, berikut artikel...\" atau \"Berikut adalah artikel...\" — LANGSUNG tulis judul artikel di baris pertama\n- Judul artikel di baris pertama, tanpa tanda baca apapun di awal\n- Kosongkan satu baris setelah judul, lalu tulis isi artikel\n- Setiap paragraf dipisahkan satu baris kosong (ENTER)\n- Gaya bahasa natural seperti tulisan manusia, bukan AI\n- Akhiri dengan baris kosong lalu tulis \"Tags: tag1, tag2, tag3\" (3-5 tag yang benar-benar mencerminkan isi artikel, bukan tag generik seperti SEO)\n- Target panjang: 600–900 kata";
-
-        $content = match ($provider) {
-            'deepseek' => $this->callDeepSeek($systemPrompt, $userPrompt, $apiError),
-            'gemini' => $this->callGemini($systemPrompt, $userPrompt, $apiError),
-            'openrouter' => $this->callOpenRouter($systemPrompt, $userPrompt, $apiError),
-            'custom' => $this->callCustom($systemPrompt, $userPrompt, $request, $apiError),
-            default => $this->callOpenAI($systemPrompt, $userPrompt, $apiError),
-        };
-
-        if ($content === null) {
-            $errorMsg = 'Gagal menghasilkan konten.';
-            if ($apiError) {
-                $errorMsg .= ' Detail: ' . $apiError;
-            }
-            return response()->json(['error' => $errorMsg], 500);
+        if (! ($result['ok'] ?? false)) {
+            return response()->json(['error' => $result['error'] ?? 'Gagal menghasilkan konten.'], $result['status'] ?? 500);
         }
 
-        [$title, $body, $tags] = $this->splitArticle($content);
+        $article = $result['article'];
 
         return response()->json([
-            'title' => $title,
-            'content' => $body,
-            'tags' => $tags,
+            'title' => $article['title'],
+            'excerpt' => $article['excerpt'],
+            'content' => $article['content'],
+            'tags' => $article['tags'],
+            'article' => $article,
+            'warning' => $result['warning'] ?? null,
         ]);
     }
 
-    private function splitArticle(string $raw): array
-    {
-        $text = trim($raw);
-        $tags = '';
-
-        if (preg_match('/\n\s*Tags?\s*:\s*(.+?)\s*$/is', $text, $m)) {
-            $tags = trim($m[1]);
-            $text = trim(preg_replace('/\n\s*Tags?\s*:.*$/is', '', $text));
-        }
-
-        $lines = preg_split('/\r\n|\r|\n/', $text);
-        $title = trim($lines[0] ?? '');
-        $body = trim(implode("\n", array_slice($lines, 1)));
-
-        return [$title, $body, $tags];
-    }
-
-    private function callOpenAI(string $system, string $user, ?string &$apiError = null): ?string
-    {
-        $apiKey = config('services.openai.key');
-        if (! $apiKey) {
-            $apiError = 'OPENAI_API_KEY belum dikonfigurasi di .env';
-            return null;
-        }
-
-        $response = Http::withToken($apiKey)
-            ->timeout(60)
-            ->post(config('services.openai.base_uri') . '/v1/chat/completions', [
-                'model' => 'gpt-4o-mini',
-                'messages' => [
-                    ['role' => 'system', 'content' => $system],
-                    ['role' => 'user', 'content' => $user],
-                ],
-                'temperature' => 0.7,
-                'max_tokens' => 1500,
-            ]);
-
-        if ($response->failed()) {
-            $apiError = 'OpenAI API error: ' . ($response->json('error.message') ?? 'HTTP ' . $response->status());
-            return null;
-        }
-
-        return data_get($response->json(), 'choices.0.message.content');
-    }
-
-    private function callDeepSeek(string $system, string $user, ?string &$apiError = null): ?string
-    {
-        $apiKey = config('services.deepseek.key');
-        if (! $apiKey) {
-            $apiError = 'DEEPSEEK_API_KEY belum dikonfigurasi di .env';
-            return null;
-        }
-
-        $response = Http::withToken($apiKey)
-            ->timeout(60)
-            ->post(config('services.deepseek.base_uri') . '/v1/chat/completions', [
-                'model' => 'deepseek-chat',
-                'messages' => [
-                    ['role' => 'system', 'content' => $system],
-                    ['role' => 'user', 'content' => $user],
-                ],
-                'temperature' => 0.7,
-                'max_tokens' => 1500,
-            ]);
-
-        if ($response->failed()) {
-            $apiError = 'DeepSeek API error: ' . ($response->json('error.message') ?? 'HTTP ' . $response->status());
-            return null;
-        }
-
-        return data_get($response->json(), 'choices.0.message.content');
-    }
-
-    private function callGemini(string $system, string $user, ?string &$apiError = null): ?string
-    {
-        $apiKey = config('services.gemini.key');
-        if (! $apiKey) {
-            $apiError = 'GEMINI_API_KEY belum dikonfigurasi di .env';
-            return null;
-        }
-
-        $response = Http::timeout(60)
-            ->post(config('services.gemini.base_uri') . '/v1beta/models/gemini-2.0-flash:generateContent', [
-                'key' => $apiKey,
-                'contents' => [
-                    [
-                        'parts' => [
-                            ['text' => $system . "\n\n" . $user],
-                        ],
-                    ],
-                ],
-                'generationConfig' => [
-                    'temperature' => 0.7,
-                    'maxOutputTokens' => 1500,
-                ],
-            ]);
-
-        if ($response->failed()) {
-            $apiError = 'Gemini API error: ' . ($response->json('error.message') ?? 'HTTP ' . $response->status());
-            return null;
-        }
-
-        return data_get($response->json(), 'candidates.0.content.parts.0.text');
-    }
-
-    private function callOpenRouter(string $system, string $user, ?string &$apiError = null): ?string
-    {
-        $apiKey = config('services.openrouter.key');
-        if (! $apiKey) {
-            $apiError = 'OPENROUTER_API_KEY belum dikonfigurasi di .env';
-            return null;
-        }
-
-        $model = config('services.openrouter.model', 'google/gemini-2.5-flash:free');
-
-        $response = Http::withToken($apiKey)
-            ->timeout(60)
-            ->withOptions(['verify' => false])
-            ->post(config('services.openrouter.base_uri') . '/v1/chat/completions', [
-                'model' => $model,
-                'messages' => [
-                    ['role' => 'system', 'content' => $system],
-                    ['role' => 'user', 'content' => $user],
-                ],
-                'temperature' => 0.7,
-                'max_tokens' => 2000,
-            ]);
-
-        if ($response->failed()) {
-            $apiError = 'OpenRouter API error: ' . ($response->json('error.message') ?? 'HTTP ' . $response->status());
-            return null;
-        }
-
-        $content = data_get($response->json(), 'choices.0.message.content');
-        if (! $content) {
-            $apiError = 'OpenRouter mengembalikan konten kosong. Model: ' . $model . '. Respons: ' . substr($response->body(), 0, 300);
-            return null;
-        }
-
-        return $content;
-    }
-
-    private function callCustom(string $system, string $user, Request $request, ?string &$apiError = null): ?string
-    {
-        $endpoint = $request->input('endpoint');
-        $apiKey = $request->input('api_key');
-        $model = $request->input('model', 'gpt-4o-mini');
-
-        if (! $endpoint) {
-            $apiError = 'Endpoint URL wajib diisi untuk Custom Endpoint.';
-            return null;
-        }
-
-        $http = Http::timeout(60);
-
-        if ($apiKey) {
-            $http = $http->withToken($apiKey);
-        }
-
-        $response = $http->post($endpoint, [
-            'model' => $model,
-            'messages' => [
-                ['role' => 'system', 'content' => $system],
-                ['role' => 'user', 'content' => $user],
-            ],
-            'temperature' => 0.7,
-            'max_tokens' => 1500,
-        ]);
-
-        if ($response->failed()) {
-            $apiError = 'Custom endpoint error: ' . ($response->json('error.message') ?? 'HTTP ' . $response->status());
-            return null;
-        }
-
-        // Support multiple response formats
-        $json = $response->json();
-        return data_get($json, 'choices.0.message.content')
-            ?? data_get($json, 'candidates.0.content.parts.0.text')
-            ?? data_get($json, 'data.choices.0.message.content')
-            ?? null;
-    }
-
-    public function edit($id)
+    public function edit($id, AiService $ai)
     {
         $article = Article::findOrFail($id);
-        return view('admin.articles.edit', compact('article'));
+        $aiDefaultProvider = $ai->getSettings()['default_provider'] ?? 'gemini';
+        $aiRefArticles = Article::where('published', true)
+            ->where('id', '!=', $article->id)
+            ->orderByRaw('COALESCE(published_at, created_at) DESC')
+            ->limit(100)
+            ->get(['id', 'title']);
+
+        return view('admin.articles.edit', compact('article', 'aiDefaultProvider', 'aiRefArticles'));
     }
 
     public function update(Request $request, $id)
@@ -296,10 +133,13 @@ class ArticleAdminController extends Controller
         $article = Article::findOrFail($id);
 
         $request->validate([
-            'title' => 'required',
-            'content' => 'required',
-            'image' => 'nullable|image',
-            'tags' => 'nullable'
+            'title' => 'required|string|max:300',
+            'excerpt' => 'nullable|string|max:500',
+            'content' => 'required|string',
+            'image' => 'nullable|image|max:10240',
+            'tags' => 'nullable|string',
+            'status' => 'nullable|in:published,draft',
+            'published_at' => 'nullable|date',
         ]);
 
         $imagePath = $article->image;
@@ -316,12 +156,25 @@ class ArticleAdminController extends Controller
             }
         }
 
+        $isPublished = $request->has('status')
+            ? $request->input('status') === 'published'
+            : (bool) $article->published;
+
+        $publishedAt = $request->filled('published_at')
+            ? Carbon::parse($request->input('published_at'))
+            : ($isPublished ? ($article->published_at ?? $article->created_at ?? now()) : $article->published_at);
+
         $article->update([
             'title' => $request->title,
             'slug' => $slug,
+            'excerpt' => $request->input('excerpt') ?: null,
             'content' => $request->content,
             'image' => $imagePath,
+            'published' => $isPublished,
+            'published_at' => $publishedAt,
         ]);
+
+        $this->syncTags($article, (string) $request->input('tags', ''));
 
         return redirect()->route('admin.articles.index')->with('success', 'Artikel berhasil diperbarui.');
     }
@@ -330,5 +183,20 @@ class ArticleAdminController extends Controller
     {
         Article::findOrFail($id)->delete();
         return back();
+    }
+
+    private function syncTags(Article $article, string $rawTags): void
+    {
+        $names = array_filter(array_map('trim', explode(',', $rawTags)));
+        if (! $names) {
+            $article->tags()->sync([]);
+            return;
+        }
+
+        $tagIds = [];
+        foreach (array_unique($names) as $name) {
+            $tagIds[] = Tag::firstOrCreate(['name' => mb_substr($name, 0, 50)])->id;
+        }
+        $article->tags()->sync($tagIds);
     }
 }

@@ -38,22 +38,25 @@ return [
     'openai' => [
         'key' => env('OPENAI_API_KEY'),
         'base_uri' => env('OPENAI_API_BASE_URI', 'https://api.openai.com'),
+        'model' => env('OPENAI_MODEL', 'gpt-4.1-mini'),
     ],
 
     'deepseek' => [
         'key' => env('DEEPSEEK_API_KEY'),
         'base_uri' => env('DEEPSEEK_API_BASE_URI', 'https://api.deepseek.com'),
+        'model' => env('DEEPSEEK_MODEL', 'deepseek-chat'),
     ],
 
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
         'base_uri' => env('GEMINI_API_BASE_URI', 'https://generativelanguage.googleapis.com'),
+        'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
     ],
 
     'openrouter' => [
         'key' => env('OPENROUTER_API_KEY'),
         'base_uri' => env('OPENROUTER_API_BASE_URI', 'https://openrouter.ai/api'),
         // ⚠️ Di .env, model ID harus pakai kutip: OPENROUTER_MODEL="model-id:free"
-        'model' => env('OPENROUTER_MODEL', 'nvidia/nemotron-3-super-120b-a12b:free'),
+        'model' => env('OPENROUTER_MODEL', 'particle-ai/particle-1:free'),
     ],
 ];

@@ -11,7 +11,7 @@
                     <img src="{{ $article->image_url ?? asset('assets/logo smp.png') }}" alt="{{ $article->title }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
                 </div>
                 <h2 class="text-xl font-bold group-hover:text-blue-600 transition">{{ $article->title }}</h2>
-                <p class="text-gray-500 text-sm mt-2">{{ $article->created_at->format('d F Y') }}</p>
+                <p class="text-gray-500 text-sm mt-2">{{ ($article->published_at ?? $article->created_at)->format('d F Y') }}</p>
             </a>
             @endforeach
         </div>

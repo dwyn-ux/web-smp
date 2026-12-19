@@ -8,7 +8,10 @@ class ArticleController extends Controller
 {
     public function index()
     {
-        $articles = Article::where('published', true)->latest()->paginate(9);
+        $articles = Article::where('published', true)
+            ->orderByRaw('COALESCE(published_at, created_at) DESC')
+            ->latest('id')
+            ->paginate(9);
         return view('artikel.index', compact('articles'));
     }
 

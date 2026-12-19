@@ -16,16 +16,21 @@
         <form action="{{ route('admin.gallery.store') }}" method="POST" enctype="multipart/form-data" class="space-y-6">
             @csrf
             <div>
-                <label class="block text-sm font-bold text-gray-700 mb-2">Judul Foto</label>
+                <label class="block text-sm font-bold text-gray-700 mb-2">Nama Album *</label>
                 <input type="text" name="title" required class="w-full border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Contoh: Kegiatan Shalat Berjamaah">
-                <p class="text-xs text-gray-400 mt-1">Judul akan sama untuk semua foto yang diupload.</p>
+                <p class="text-xs text-gray-400 mt-1">Foto dengan nama album yang sama akan tampil sebagai 1 kartu di halaman Galeri.</p>
+            </div>
+            <div>
+                <label class="block text-sm font-bold text-gray-700 mb-2">Tanggal Album</label>
+                <input type="date" name="tanggal" value="{{ now()->format('Y-m-d') }}" class="w-full border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                <p class="text-xs text-gray-400 mt-1">Atur tanggal lampau jika telat upload (backdate).</p>
             </div>
             <div>
                 <label class="block text-sm font-bold text-gray-700 mb-2">Pilih Foto (Bisa Banyak)</label>
                 <input type="file" name="images[]" accept="image/*" multiple required 
                        class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-6 file:rounded-xl file:border-0 file:text-sm file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
                        @change="previewFiles($event)">
-                <p class="text-xs text-gray-400 mt-1">Kamu bisa pilih banyak foto sekaligus (maks 5MB/foto).</p>
+                <p class="text-xs text-gray-400 mt-1">Kamu bisa pilih banyak foto sekaligus (maks 10MB/foto).</p>
             </div>
 
             <!-- Preview Grid -->

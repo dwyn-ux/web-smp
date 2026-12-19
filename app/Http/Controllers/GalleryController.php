@@ -15,7 +15,8 @@ class GalleryController extends Controller
 
         // Satu judul mewakili satu album. Setiap foto yang di-upload sekaligus
         // memang disimpan sebagai baris terpisah dengan judul yang sama.
-        $albumCollection = Gallery::latest()
+        $albumCollection = Gallery::orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get()
             ->groupBy(fn (Gallery $gallery) => strtolower(trim($gallery->title)))
             ->map(function ($photos) {
@@ -24,6 +25,7 @@ class GalleryController extends Controller
                 return [
                     'title' => $cover->title,
                     'cover' => $cover->image_url ?? asset('assets/logo smp.png'),
+                    'date' => $cover->created_at?->locale('id')->translatedFormat('d F Y'),
                     'photos' => $photos->map(fn (Gallery $photo) => [
                         'image' => $photo->image_url ?? asset('assets/logo smp.png'),
                         'title' => $photo->title,

@@ -7,7 +7,12 @@ use Illuminate\Support\Str;
 
 class Article extends Model
 {
-    protected $fillable = ['title', 'slug', 'content', 'image', 'published'];
+    protected $fillable = ['title', 'slug', 'excerpt', 'content', 'image', 'published', 'published_at'];
+
+    protected $casts = [
+        'published' => 'boolean',
+        'published_at' => 'datetime',
+    ];
 
     public function tags()
     {

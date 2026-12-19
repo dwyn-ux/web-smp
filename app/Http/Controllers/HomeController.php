@@ -47,7 +47,11 @@ class HomeController extends Controller
     private function renderHome()
     {
         try {
-            $articles = Article::where('published', true)->latest()->take(3)->get();
+            $articles = Article::where('published', true)
+                ->orderByRaw('COALESCE(published_at, created_at) DESC')
+                ->latest('id')
+                ->take(3)
+                ->get();
         } catch (\Throwable $e) {
             Log::warning('HomeController: failed to load articles', ['error' => $e->getMessage()]);
             $articles = new Collection();

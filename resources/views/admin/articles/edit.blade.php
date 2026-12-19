@@ -27,6 +27,8 @@
         }
     </style>
 
+    @include('admin.articles.partials.ai-writer')
+
     <div class="bg-white rounded-3xl shadow-xl overflow-hidden border border-gray-100">
         <div class="bg-blue-900 p-8 text-white">
             <h1 class="text-2xl font-bold">Edit Artikel</h1>
@@ -41,6 +43,12 @@
                     <div>
                         <label class="block text-sm font-bold text-gray-700 mb-2">Judul Artikel</label>
                         <input type="text" name="title" required value="{{ old('title', $article->title) }}" class="w-full text-2xl font-bold border-b-2 border-gray-200 focus:border-blue-600 outline-none py-2 transition bg-white text-gray-900" placeholder="Masukkan judul artikel...">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-bold text-gray-700 mb-2">Ringkasan / Excerpt</label>
+                        <textarea name="excerpt" rows="3" maxlength="500" class="w-full border border-gray-300 rounded-xl p-3 text-sm focus:ring-2 focus:ring-blue-500 outline-none bg-white text-gray-900" placeholder="Deskripsi singkat artikel (opsional)">{{ old('excerpt', $article->excerpt) }}</textarea>
+                        <p class="text-[11px] text-gray-400 mt-1">Maks. 500 karakter.</p>
                     </div>
 
                     <div>
@@ -78,6 +86,14 @@
                 </div>
 
                 <div class="space-y-6">
+                    <div class="bg-gray-50 p-6 rounded-3xl border border-gray-200">
+                        <label for="published_at" class="block text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
+                            <i data-lucide="calendar" class="w-4 h-4"></i> Tanggal Tayang / Publikasi
+                        </label>
+                        <input type="datetime-local" id="published_at" name="published_at" value="{{ old('published_at', ($article->published_at ?? $article->created_at)?->format('Y-m-d\TH:i')) }}" class="w-full border border-gray-300 p-3 rounded-xl text-sm bg-white text-gray-900">
+                        <p class="text-[10px] text-gray-400 mt-2 italic">Bisa diatur tanggal lampau jika telat upload (backdate).</p>
+                    </div>
+
                     <div class="bg-gray-50 p-6 rounded-3xl border border-dashed border-gray-300">
                         <label class="block text-sm font-bold text-gray-700 mb-4 flex items-center gap-2">
                             <i data-lucide="image" class="w-4 h-4"></i> Gambar Header
@@ -92,36 +108,17 @@
 
                     <div class="bg-gray-50 p-6 rounded-3xl border border-gray-200">
                         <label class="block text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
-                            <i data-lucide="sparkles" class="w-4 h-4"></i> Buat dengan AI
-                        </label>
-                        <select id="ai-provider" class="w-full border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-white text-gray-900 mb-3">
-                            <option value="openai">🤖 OpenAI (GPT-4o mini)</option>
-                            <option value="deepseek">🧠 DeepSeek (deepseek-chat)</option>
-                            <option value="gemini">✨ Google Gemini (2.0 Flash)</option>
-                            <option value="openrouter">🌐 OpenRouter (Gemini 2.5 Flash Free)</option>
-                            <option value="custom">⚙️ Custom Endpoint</option>
-                        </select>
-                        <div id="custom-endpoint-wrap" class="hidden mb-3 space-y-2">
-                            <input type="text" id="ai-endpoint" class="w-full border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-white text-gray-900" placeholder="https://api.contoh.com/v1/chat/completions">
-                            <input type="text" id="ai-api-key" class="w-full border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-white text-gray-900" placeholder="API Key (opsional jika sudah di .env)">
-                            <input type="text" id="ai-model" class="w-full border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-white text-gray-900" placeholder="Nama model, mis: gpt-4o-mini">
-                        </div>
-                        <textarea id="ai-prompt" rows="4" class="w-full border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-white text-gray-900" placeholder="Masukkan topik artikel, misal: 'Pentingnya pendidikan karakter di SMP'."></textarea>
-                        <button type="button" id="generate-article" class="mt-4 w-full bg-indigo-600 text-white py-3 rounded-2xl font-bold hover:bg-indigo-700 transition shadow-lg shadow-indigo-200 flex items-center justify-center gap-2">
-                            <i data-lucide="cpu" class="w-4 h-4"></i> Generate Konten AI
-                        </button>
-                        <p class="text-[10px] text-gray-400 mt-2 italic">Isi API key di .env atau gunakan Custom Endpoint.</p>
-                    </div>
-
-                    <div class="bg-gray-50 p-6 rounded-3xl border border-gray-200">
-                        <label class="block text-sm font-bold text-gray-700 mb-2 flex items-center gap-2">
                             <i data-lucide="tag" class="w-4 h-4"></i> Tag / Kategori
                         </label>
                         <input type="text" name="tags" value="{{ $article->tags->pluck('name')->implode(', ') }}" class="w-full border p-3 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-white text-gray-900" placeholder="Berita, Kegiatan">
                     </div>
 
-                    <button type="submit" class="w-full bg-blue-600 text-white py-4 rounded-2xl font-bold hover:bg-blue-700 transition shadow-lg shadow-blue-200 flex items-center justify-center gap-2">
-                        <i data-lucide="save"></i> Simpan Perubahan
+                    <button type="submit" name="status" value="published" class="w-full bg-blue-600 text-white py-4 rounded-2xl font-bold hover:bg-blue-700 transition shadow-lg shadow-blue-200 flex items-center justify-center gap-2">
+                        <i data-lucide="save"></i> Publish / Simpan Perubahan
+                    </button>
+
+                    <button type="submit" name="status" value="draft" class="w-full bg-amber-100 text-amber-800 py-3 rounded-2xl font-bold hover:bg-amber-200 transition">
+                        Simpan sebagai Draft
                     </button>
 
                     <a href="{{ route('admin.articles.index') }}" class="w-full block text-center bg-gray-200 text-gray-700 py-4 rounded-2xl font-bold hover:bg-gray-300 transition">
@@ -306,62 +303,6 @@
             this.value = '';
         }
     });
-
-    document.getElementById('ai-provider').addEventListener('change', function () {
-        const wrap = document.getElementById('custom-endpoint-wrap');
-        wrap.classList.toggle('hidden', this.value !== 'custom');
-    });
-
-    document.getElementById('generate-article').addEventListener('click', function () {
-        const prompt = document.getElementById('ai-prompt').value.trim();
-        const provider = document.getElementById('ai-provider').value;
-        if (!prompt) {
-            alert('Masukkan topik artikel terlebih dahulu.');
-            return;
-        }
-
-        const body = { prompt, provider };
-        if (provider === 'custom') {
-            const endpoint = document.getElementById('ai-endpoint').value.trim();
-            const apiKey = document.getElementById('ai-api-key').value.trim();
-            const model = document.getElementById('ai-model').value.trim();
-            if (!endpoint) {
-                alert('Masukkan endpoint URL untuk Custom Endpoint.');
-                return;
-            }
-            body.endpoint = endpoint;
-            body.api_key = apiKey;
-            body.model = model || 'gpt-4o-mini';
-        }
-
-        this.disabled = true;
-        this.textContent = 'Membuat artikel...';
-
-        fetch('{{ route("admin.articles.generate") }}', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': '{{ csrf_token() }}',
-            },
-            body: JSON.stringify(body),
-        })
-        .then(async response => {
-            this.disabled = false;
-            this.textContent = 'Generate Konten AI';
-            const data = await response.json();
-            if (!response.ok) {
-                alert(data.error || 'Gagal membuat konten AI.');
-                return;
-            }
-            if (editorInstance) {
-                editorInstance.setData(data.content);
-            }
-        })
-        .catch(() => {
-            this.disabled = false;
-            this.textContent = 'Generate Konten AI';
-            alert('Terjadi kesalahan koneksi.');
-        });
 
     lucide.createIcons();
 </script>

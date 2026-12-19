@@ -12,7 +12,12 @@
                 <img src="{{ $album['cover'] }}" alt="{{ $album['title'] }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-500">
                 <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex items-end p-4">
                     <div class="flex items-end justify-between gap-3 w-full">
-                        <p class="text-white font-bold">{{ $album['title'] }}</p>
+                        <div>
+                            <p class="text-white font-bold">{{ $album['title'] }}</p>
+                            @if(!empty($album['date']))
+                            <p class="text-white/80 text-xs mt-0.5">{{ $album['date'] }}</p>
+                            @endif
+                        </div>
                         @if($album['photos']->count() > 1)
                         <span class="shrink-0 inline-flex items-center gap-1 rounded-full bg-black/55 px-3 py-1 text-xs font-bold text-white backdrop-blur-sm">
                             <i data-lucide="images" class="w-4 h-4"></i>
